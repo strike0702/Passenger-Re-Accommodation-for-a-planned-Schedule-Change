@@ -1,0 +1,20 @@
+version: 1
+weights:
+  pax_score: 1
+  ssr_score: 1
+  class_score:
+    FC: 25
+    BC: 20
+    PC: 15
+    EC: 10
+  loyalty_score:
+    PLATINUM: 9
+    GOLD: 8
+    SILVER: 7
+    NONE: 0
+delay_buckets_hours:
+  - 6
+  - 12
+  - 24
+  - 48
+  - 72

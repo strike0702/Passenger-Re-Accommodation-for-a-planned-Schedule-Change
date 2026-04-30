@@ -142,6 +142,31 @@ Refer to the "Makefile" for specific commands on how to run the program:
 - `make-install` Used to install requirements
 - `make-run` Used to execute the complete workflow in order 
 
+## Modernization (2026 refresh)
+
+This repo now includes an initial modernization scaffold based on `MODERNIZATION_PLAN.md`:
+
+- `pyproject.toml` for Python dependency management and tooling config
+- `CMakeLists.txt` for standardized C++ builds
+- `.github/workflows/ci.yml` for basic CI (Python checks + C++ build)
+- `.pre-commit-config.yaml` for local lint/format hooks
+- `Dockerfile` and `.dockerignore` for reproducible container runs
+- `configs/` for config-driven rule/scoring/solver setup
+- `solvers/` for a pluggable solver interface with D-Wave + OR-Tools fallback scaffold
+
+### Updated solver usage
+
+`QUBO/QUBOSolver.py` now supports a config-driven backend chain:
+
+```bash
+python QUBO/QUBOSolver.py \
+  --input_file_path ./Processing/Intermediates/quboInput.txt \
+  --output_file_path ./Processing/Intermediates/quboOutput.txt \
+  --solver_config ./configs/solver.yaml
+```
+
+By default, `configs/solver.yaml` prefers `ortools` and falls back to `dwave` if configured.
+
 
 ![-----------------------------------------------------](./Assets/rainbow.png)
 

@@ -45,6 +45,7 @@ qubo-to-binary:
 	python QUBO/QUBOSolver.py \
 	--input_file_path ./Processing/Intermediates/quboInput.txt \
 	--output_file_path ./Processing/Intermediates/quboOutput.txt \
+	--solver_config ./configs/solver.yaml \
 	> ./Processing/Logs/quboToBinary.txt
 
 binary-to-edges:

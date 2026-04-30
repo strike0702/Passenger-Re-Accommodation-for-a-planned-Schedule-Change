@@ -1,0 +1,14 @@
+version: 1
+simulation:
+  random_input_simulation: true
+  random_seed: 42
+  probability_flight_affected: 0.01
+  probability_flight_cancelled: 0.6
+constraints:
+  max_one_solution_per_journey: true
+  enforce_capacity: true
+  allow_connecting_flights: true
+prioritization:
+  consider_ssr: true
+  consider_loyalty: true
+  consider_cabin: true

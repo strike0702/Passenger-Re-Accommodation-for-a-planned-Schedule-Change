@@ -1,0 +1,12 @@
+version: 1
+default_backend: ortools
+backends:
+  ortools:
+    enabled: true
+    max_time_seconds: 30
+  dwave:
+    enabled: true
+    use_env_api_key: true
+fallback_order:
+  - ortools
+  - dwave

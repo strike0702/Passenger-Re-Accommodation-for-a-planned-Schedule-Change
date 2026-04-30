@@ -1,9 +1,14 @@
-from dwave.system import LeapHybridCQMSampler
-import dimod
 import os
 from dotenv import load_dotenv
 import concurrent.futures
 import argparse
+from pathlib import Path
+
+import yaml
+
+from solvers.base import SolverInput
+from solvers.dwave_solver import DWaveCQMSolver
+from solvers.ortools_solver import OrToolsFallbackSolver
 
 # Read the QUBO input with multiple test cases
 def read_test_cases(file_path):
@@ -42,31 +47,65 @@ def read_test_cases(file_path):
     return test_cases
 
 # Solve the Optimisation using D-Wave Leap Hybrid Solver for a single test case
-def solve(test_case, api_key):
-    test_case_number, qubo_size, constraints, qubo = test_case
-    t = [dimod.Binary(f"{i}") for i in range(qubo_size)]
-    cqm = dimod.ConstrainedQuadraticModel()
-    cqm.set_objective(
-        dimod.quicksum(
-            t[i]*t[j]*qubo[(i,j)] 
-                for (i,j) in qubo.keys()
-        )
-    )
-    for constraint in constraints:
-        cqm.add_constraint(dimod.quicksum(t[i]*constraint[0][i] for i in constraint[0].keys()) <= constraint[1])
-    sampler = LeapHybridCQMSampler(token = api_key)
-    sampleset = sampler.sample_cqm(cqm)                
-    feasible_sampleset = sampleset.filter(lambda row: row.is_feasible)   
-    print(test_case_number, "{} feasible solutions of {}.".format(len(feasible_sampleset), len(sampleset)))    
+def load_solver_config(config_path: str | None):
+    default_path = Path("configs/solver.yaml")
+    path = Path(config_path) if config_path else default_path
+    if not path.exists():
+        return {
+            "default_backend": "dwave",
+            "backends": {
+                "ortools": {"enabled": True, "max_time_seconds": 30},
+                "dwave": {"enabled": True, "use_env_api_key": True},
+            },
+            "fallback_order": ["dwave", "ortools"],
+        }
+    with path.open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
 
-    # print(test_case_number, feasible_sampleset.first.energy)
-    
-    return test_case_number, feasible_sampleset.first.sample
+
+def build_backend_chain(config, api_key):
+    backends = []
+    backend_cfg = config.get("backends", {})
+    fallback_order = config.get("fallback_order", [config.get("default_backend", "dwave")])
+
+    for name in fallback_order:
+        if name == "ortools" and backend_cfg.get("ortools", {}).get("enabled", True):
+            max_time = backend_cfg.get("ortools", {}).get("max_time_seconds", 30)
+            backends.append(OrToolsFallbackSolver(max_time_seconds=max_time))
+        elif name == "dwave" and backend_cfg.get("dwave", {}).get("enabled", True):
+            try:
+                backends.append(DWaveCQMSolver(api_key=api_key))
+            except Exception:
+                continue
+    return backends
+
+
+def solve(test_case, backend_chain):
+    test_case_number, qubo_size, constraints, qubo = test_case
+    problem = SolverInput(
+        test_case_number=test_case_number,
+        qubo_size=qubo_size,
+        constraints=[(c[0], c[1]) for c in constraints],
+        qubo=qubo,
+    )
+
+    last_err = None
+    for backend in backend_chain:
+        try:
+            result = backend.solve(problem)
+            print(f"{test_case_number}: solved with backend={result.backend}")
+            return result.test_case_number, result.assignment
+        except Exception as exc:
+            last_err = exc
+            print(f"{test_case_number}: backend={backend.name} failed ({exc})")
+
+    raise RuntimeError(f"All configured backends failed for test case {test_case_number}: {last_err}")
 
 def main():
     parser = argparse.ArgumentParser(description="Solve QUBO problems using D-Wave Leap Hybrid Solver.")
     parser.add_argument("--input_file_path", required=True, help="input for qubo")
     parser.add_argument("--output_file_path", required=True, help="input for qubo")
+    parser.add_argument("--solver_config", default=None, help="path to solver config yaml")
     args = parser.parse_args()
 
     load_dotenv(override=True)
@@ -74,12 +113,14 @@ def main():
     api_key = os.getenv('API_KEY')
     input_file_path = args.input_file_path
     output_file_path = args.output_file_path
+    solver_config = load_solver_config(args.solver_config)
+    backend_chain = build_backend_chain(solver_config, api_key)
 
     test_cases = read_test_cases(input_file_path)
 
     with concurrent.futures.ThreadPoolExecutor() as executor:
         # Submit each test case solver task concurrently
-        futures = [executor.submit(solve, test_case, api_key) for test_case in test_cases]
+        futures = [executor.submit(solve, test_case, backend_chain) for test_case in test_cases]
 
         # Wait for all tasks to complete
         concurrent.futures.wait(futures)
